@@ -301,6 +301,19 @@ impl Function {
         }
     }
 
+    async fn get_state_by_ver(&self, client: &Client, name: &str, version: &str) -> State {
+        let r = client
+            .get_function_configuration()
+            .function_name(name)
+            .qualifier(version)
+            .send()
+            .await;
+        match r {
+            Ok(res) => res.state.unwrap(),
+            Err(_) => State::Failed,
+        }
+    }
+
     async fn get_update_status(&self, client: &Client, name: &str) -> LastUpdateStatus {
         let r = client
             .get_function_configuration()
@@ -735,7 +748,7 @@ impl Function {
         let mut state: State = State::Inactive;
 
         while state != State::Active {
-            state = self.get_state(client, &self.name).await;
+            state = self.get_state_by_ver(client, &self.name, &version).await;
             let _ = log_update.render(&format!(
                 "Checking function {} ({})",
                 &self.name,
@@ -753,6 +766,17 @@ impl Function {
         match maybe_alias {
             Some(_) => self.update_alias(client, &version).await,
             None => self.create_alias(client, &version).await,
+        }
+
+        let mut post_state = self.get_state_by_ver(client, &self.name, &version).await;
+        while post_state != State::Active {
+            post_state = self.get_state_by_ver(client, &self.name, &version).await;
+            let _ = log_update.render(&format!(
+                "Checking function {} ({})",
+                &self.name,
+                pp_state(&post_state).blue()
+            ));
+            sleep(800)
         }
         println!("Published alias {} with version ({})", &self.name, &version);
     }
