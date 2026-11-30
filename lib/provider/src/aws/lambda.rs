@@ -733,6 +733,8 @@ impl Function {
         let payload = String::from("");
         println!("Invoking snap function {}", &self.name);
         let _ = invoke_sync(client, &self.name, &payload).await;
+        println!("Sleeping for 60s");
+        kit::sleep(60000);
         let maybe_alias = self.find_alias(client).await;
         match maybe_alias {
             Some(_) => self.update_alias(client, &version).await,
