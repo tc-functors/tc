@@ -721,6 +721,7 @@ impl Function {
     }
 
     pub async fn publish_version(&self, client: &Client) {
+        let mut log_update = LogUpdate::new(stdout()).unwrap();
         self.wait(client, &self.name).await;
         println!("Publishing version ...");
         let res = client
@@ -730,11 +731,24 @@ impl Function {
             .await;
         let version = res.unwrap().version.unwrap();
         self.wait(client, &self.name).await;
+
+        let mut state: State = State::Inactive;
+
+        while state != State::Active {
+            state = self.get_state(client, &self.name).await;
+            let _ = log_update.render(&format!(
+                "Checking function {} ({})",
+                &self.name,
+                pp_state(&state).blue()
+            ));
+            sleep(800)
+        }
+
         let payload = String::from("");
         println!("Invoking snap function {}", &self.name);
         let _ = invoke_sync(client, &self.name, &payload).await;
-        println!("Sleeping for 60s");
-        kit::sleep(60000);
+
+
         let maybe_alias = self.find_alias(client).await;
         match maybe_alias {
             Some(_) => self.update_alias(client, &version).await,
