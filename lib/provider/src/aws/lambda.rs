@@ -486,6 +486,7 @@ impl Function {
                 Some(s) => {
                     client
                         .update_function_code()
+                        .architectures(self.architecture.clone())
                         .function_name(arn)
                         .s3_bucket(s.bucket.clone())
                         .s3_key(s.key.clone())
@@ -497,6 +498,7 @@ impl Function {
                     client
                         .update_function_code()
                         .function_name(arn)
+                        .architectures(self.architecture.clone())
                         .zip_file(self.blob.clone())
                         .send()
                         .await?
