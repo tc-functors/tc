@@ -69,11 +69,12 @@ async fn get_token(auth: &Auth) -> String {
     }
 }
 
-fn _create_buildx_container(name: &str, dir: &str) -> String {
+fn _create_buildx_container(name: &str, dir: &str, arch: &Arch) -> String {
     let container_sha = format!("{}_{}", name, u::checksum_str(dir));
 
+    let platform = as_platform(arch);
     let create_cont_str = format!(
-        "docker buildx create --platform linux/amd64 --name {container_sha} --use --bootstrap"
+        "docker buildx create --platform {platform} --name {container_sha} --use --bootstrap"
     );
     let (status, out, err) = u::runc(&create_cont_str, dir);
     if !status {
@@ -90,6 +91,7 @@ async fn build_with_docker(
     langr: &LangRuntime,
     name: &str,
     shared_context: bool,
+    arch: &Arch
 ) -> (bool, String, String) {
     let root = &u::root();
     let token = match langr.to_lang() {
@@ -110,7 +112,8 @@ async fn build_with_docker(
         u::write_str(&session_file, &aws_token);
 
         let out = format!(
-            "docker buildx build --platform=linux/amd64 --ssh default --provenance=false --load -t {} --secret id=aws-key,src={} --secret id=aws-secret,src={} --secret id=aws-session,src={} --build-arg AUTH_TOKEN={} --build-context shared={root} .",
+            "docker buildx build --platform={} --ssh default --provenance=false --load -t {} --secret id=aws-key,src={} --secret id=aws-secret,src={} --secret id=aws-session,src={} --build-arg AUTH_TOKEN={} --build-context shared={root} .",
+            as_platform(arch),
             u::basedir(dir),
             &key_file,
             &secret_file,
@@ -120,7 +123,8 @@ async fn build_with_docker(
         out
     } else {
         format!(
-            "docker buildx build --platform=linux/amd64 --load -t {} .",
+            "docker buildx build --platform={} --load -t {} .",
+            as_platform(arch),
             u::basedir(dir)
         )
     };
@@ -140,12 +144,21 @@ async fn build_with_docker(
 }
 
 
+fn as_platform(arch: &Arch) -> String {
+    match arch {
+        Arch::Arm64 => String::from("linux/arm64"),
+        Arch::X8664 => String::from("linux/amd64"),
+    }
+}
+
 async fn build_with_docker_noauth(
     dir: &str,
+    arch: &Arch
 ) -> (bool, String, String) {
     let cmd_str =
         format!(
-            "docker buildx build --platform=linux/amd64 --load -t {} .",
+            "docker buildx build --platform={} --load -t {} .",
+            as_platform(arch),
             u::basedir(dir)
         );
 
@@ -308,7 +321,7 @@ pub async fn build(
         let created_root_dockerignore = gen_dockerignore(dir);
         bar.inc(2);
 
-        let (status, out, err) = build_with_docker(auth, dir, langr, name, *shared_context).await;
+        let (status, out, err) = build_with_docker(auth, dir, langr, name, *shared_context, arch).await;
         bar.inc(3);
 
         if !status {
@@ -388,7 +401,7 @@ pub async fn build_noauth(
     let created_root_dockerignore = gen_dockerignore(dir);
     bar.inc(2);
 
-    let (status, out, err) = build_with_docker_noauth(dir).await;
+    let (status, out, err) = build_with_docker_noauth(dir, arch).await;
     bar.inc(3);
 
     if !status {

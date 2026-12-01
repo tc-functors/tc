@@ -477,6 +477,7 @@ impl Function {
                 client
                     .update_function_code()
                     .function_name(arn)
+                    .architectures(self.architecture.clone())
                     .image_uri(self.uri.clone())
                     .send()
                     .await?
