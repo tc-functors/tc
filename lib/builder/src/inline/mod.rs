@@ -224,6 +224,11 @@ fn copy_from_docker(dir: &str, langr: &LangRuntime) {
 }
 
 fn zip(dir: &str, langr: &LangRuntime) {
+    let ver = match langr {
+        LangRuntime::Ruby32 => "3.2.0",
+        LangRuntime::Ruby34 => "3.4.0",
+        _ => ""
+    };
     let (status, out, err) = match langr.to_lang() {
         Lang::Python => {
             if !u::path_exists(dir, "build/python") {
@@ -240,7 +245,7 @@ fn zip(dir: &str, langr: &LangRuntime) {
             u::runc(&cmd, &format!("{}/build/python", dir))
         }
         Lang::Ruby => {
-            let cmd = "cd build/ruby && find . -type d -name \".git\" | xargs rm -rf && rm -rf gems/3.2.0/cache/bundler/git && sed -i \"/group/,/end:/d\" Gemfile && zip -q -9 --exclude=\"**/.git/**\" -r ../../lambda.zip . && cd -";
+            let cmd = format!("cd build/ruby && find . -type d -name \".git\" | xargs rm -rf && rm -rf gems/{}/cache/bundler/git && sed -i \"/group/,/end:/d\" Gemfile && zip -q -9 --exclude=\"**/.git/**\" -r ../../lambda.zip . && cd -", ver);
             u::runc(&cmd, dir)
         }
         Lang::Node => {
