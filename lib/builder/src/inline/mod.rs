@@ -155,9 +155,10 @@ async fn build_with_docker_noauth(
     dir: &str,
     arch: &Arch
 ) -> (bool, String, String) {
+    let root = &u::root();
     let cmd_str =
         format!(
-            "docker buildx build --platform={} --load -t {} .",
+            "docker buildx build --platform={} --load -t {} --build-context shared={root} .",
             as_platform(arch),
             u::basedir(dir)
         );
