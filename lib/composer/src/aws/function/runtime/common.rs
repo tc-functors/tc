@@ -144,7 +144,7 @@ pub fn make_env_vars(
     build_kind: BuildKind,
     maybe_assets: Option<AssetsSpec>,
     environment: Option<HashMap<String, String>>,
-    lang: Lang,
+    langr: LangRuntime,
     fqn: &str,
 ) -> HashMap<String, String> {
     let mut hmap: HashMap<String, String> = HashMap::new();
@@ -159,11 +159,17 @@ pub fn make_env_vars(
     hmap.insert(String::from("LOG_LEVEL"), s!("INFO"));
     hmap.insert(String::from("POWERTOOLS_METRICS_NAMESPACE"), mn);
 
-    match lang {
+    let ver = match langr {
+        LangRuntime::Ruby32 => "3.2.0",
+        LangRuntime::Ruby34 => "3.4.0",
+        _ => ""
+    };
+
+    match langr.to_lang() {
         Lang::Ruby => match build_kind {
             BuildKind::Inline => {
-                hmap.insert(s!("GEM_PATH"), s!("/var/task/gems/3.2.0"));
-                hmap.insert(s!("GEM_HOME"), s!("/var/task/gems/3.2.0"));
+                hmap.insert(s!("GEM_PATH"), format!("/var/task/gems/{}", ver));
+                hmap.insert(s!("GEM_HOME"), format!("/var/task/gems/{}", ver));
                 hmap.insert(s!("BUNDLE_CACHE_PATH"), s!("/var/task/vendor/cache"));
                 hmap.insert(s!("RUBYLIB"), s!("$RUBYLIB:/var/task/lib"));
                 hmap.insert(s!("LD_LIBRARY_PATH"),
@@ -171,8 +177,8 @@ pub fn make_env_vars(
             }
 
             _ => {
-                hmap.insert(s!("GEM_PATH"), s!("/opt/ruby/gems/3.2.0"));
-                hmap.insert(s!("GEM_HOME"), s!("/opt/ruby/gems/3.2.0"));
+                hmap.insert(s!("GEM_PATH"), format!("/opt/ruby/gems/{}", ver));
+                hmap.insert(s!("GEM_HOME"), format!("/opt/ruby/gems/{}", ver));
                 hmap.insert(s!("BUNDLE_CACHE_PATH"), s!("/opt/ruby/lib"));
                 hmap.insert(s!("RUBYLIB"), s!("$RUBYLIB:/opt/lib"));
 
@@ -351,7 +357,7 @@ pub fn make_default(
         BuildKind::Code,
         fspec.assets.clone(),
         environment.clone(),
-        lang.to_lang(),
+        lang.clone(),
         fqn,
     );
 

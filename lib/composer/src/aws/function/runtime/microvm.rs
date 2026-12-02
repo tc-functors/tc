@@ -95,7 +95,7 @@ pub fn make(
         build_kind,
         fspec.assets.clone(),
         environment.clone(),
-        r.lang.to_lang(),
+        r.lang.clone(),
         fqn,
     );
 

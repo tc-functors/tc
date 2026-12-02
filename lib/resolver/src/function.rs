@@ -144,7 +144,7 @@ fn augment_vars(ctx: &Context, lang: &str) -> HashMap<String, String> {
     let profile = &ctx.auth.name;
     let sandbox = &ctx.sandbox;
     match lang {
-        "ruby3.2" => {
+        "ruby3.2" | "ruby3.4" => {
             if sandbox != "stable" {
                 hmap.insert(
                     String::from("HONEYBADGER_ENV"),
