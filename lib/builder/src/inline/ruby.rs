@@ -107,6 +107,12 @@ pub fn gen_dockerfile(dir: &str, runtime: &LangRuntime, pre: &Vec<String>, post:
         _ => todo!()
     };
 
+    let run_cmd = match runtime {
+        LangRuntime::Ruby32 => "--mount=type=ssh BUNDLE_WITHOUT='test:development' bundle install --without development test",
+        LangRuntime::Ruby34 => "--mount=type=ssh BUNDLE_WITHOUT='test:development' bundle install",
+        _ => todo!()
+    };
+
     let f = format!(
         r#"
 FROM {image} AS intermediate
@@ -125,7 +131,7 @@ RUN mkdir -p /build/ruby/lib /build/lib
 RUN {pre}
 
 RUN --mount=type=ssh --mount=type=cache,target=/.root/cache BUNDLE_WITHOUT="test:development" bundle config set --local without development test && bundle config set path vendor/bundle && bundle config set cache_all true && bundle cache --no-install
-RUN --mount=type=ssh BUNDLE_WITHOUT="test:development" bundle install --without development test
+RUN {run_cmd}
 
 ENV BUNDLE_WITHOUT "test:development"
 RUN mkdir -p /build/ruby/gems
