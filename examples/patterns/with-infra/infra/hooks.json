@@ -1,3 +1,47 @@
-{"pre": [
-  {"command": "ls"}
-]}
+{
+  "pre": [
+    {
+      "command": "echo 'This is the default pre command'",
+      "on_failure": "exit"
+    }
+  ],
+  "post": [
+    {
+      "command": "echo 'This is the default post command'",
+      "on_failure": "exit"
+    }
+  ],
+  "scopes": [
+    {
+      "env": ["dev"],
+      "pre": [
+        {
+          "command": "echo 'pre action scoped only to dev env and any sandbox'"
+        }
+      ],
+      "post": [
+        {
+          "command": "echo 'post action scoped only to dev env and any sandbox'"
+        }
+      ]
+    },
+    {
+      "sandbox": ["stable1", "stable2"],
+      "post": [
+        {
+          "command": "echo 'post only for stable1 or stable2 sandbox and any env'",
+          "on_failure": "exit"
+        }
+      ]
+    },
+    {
+      "env": ["prod"],
+      "sandbox": ["stable1"],
+      "post": [
+        {
+          "command": "echo 'post only scoped for prod and stable1'"
+        }
+      ]
+    }
+  ]
+}
