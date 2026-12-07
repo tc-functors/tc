@@ -2,7 +2,7 @@ pub mod aws;
 pub mod formatter;
 
 mod counter;
-mod hooks;
+pub mod hooks;
 pub mod index;
 mod tag;
 pub mod topology;

@@ -281,28 +281,6 @@ pub async fn diff_between(between: &str, sandbox: Option<String>) {
     }
 }
 
-fn run_hooks(topology: &Topology, key: &str) {
-    if let Some(hooks) = topology.hooks.get(key) {
-        println!("Running {} hooks...", key);
-        for hook in hooks {
-            let dir = match &hook.dir {
-                Some(d) => d,
-                None => &u::pwd(),
-            };
-            let (status, out, _err) = u::runc(&hook.command, dir);
-            if !status {
-                println!("{}: {}", &hook.command, out);
-                if let Some(on_fail) = &hook.on_failure {
-                    match on_fail.as_ref() {
-                        "exit" => std::process::exit(1),
-                        _ => println!("doing nothing"),
-                    }
-                }
-            }
-        }
-    }
-}
-
 // FIXME: use proper hooks
 async fn run_create_hook(auth: &Auth, topology: &Topology, time: &str, force: bool) {
     let Topology {
@@ -426,7 +404,7 @@ pub async fn create(
             let msg = composer::count_of(&ct);
             println!("C: {}", msg);
 
-            run_hooks(&ct, "pre");
+            composer::hooks::run_hooks(&ct, &sandbox, &auth.name, "pre");
 
             println!("Resolving topology {} ...", &ct.namespace);
             let rt = resolver::resolve(&auth, &sandbox, &ct, cache, force).await;
@@ -455,7 +433,8 @@ pub async fn create(
         )
         .await;
     }
-    run_hooks(&topology, "post");
+
+    composer::hooks::run_hooks(&topology, &topology.sandbox, &topology.env, "post");
 
     println!("Time elapsed: {:#}", u::time_format(duration));
 }

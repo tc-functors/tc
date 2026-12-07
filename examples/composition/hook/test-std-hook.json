@@ -1,0 +1,15 @@
+{
+    "pre": [
+      {
+        "command": "tc build --kind extension",
+        "dir": "./extensions/bg-task",
+        "on_failure": "exit"
+      }
+    ],
+    "post": [
+      {
+        "command": "tc test -s {{sandbox}} -e {{env}}",
+        "on_failure": "exit"
+      }
+    ]
+  }
