@@ -1,17 +1,25 @@
 {
-  "pre": [],
-  "post": [
-    {
-      "command": "tc test -u backfill-config-view-projections -s {{sandbox}} -e {{env}}",
-      "on_failure": "exit"
-    }
-  ],
-  "scopes": [
+  "default": {
+    "pre": [],
+    "post": [
+      {
+        "command": "tc test -u backfill-config-view-projections -s {{sandbox}} -e {{env}}",
+        "on_failure": "exit"
+      }
+    ]
+  },
+  "scoped": [
     {
       "env": ["dev"],
+      "pre": [
+        {
+          "command": "tc invoke pre_check"
+        }
+      ],
       "post": [
         {
-          "command": "tc invoke ... "
+          "command": "tc invoke post_check",
+          "dir": "path/to"
         }
       ]
     },
@@ -21,15 +29,6 @@
         {
           "command": "./scripts/smoke-test.sh {{sandbox}}",
           "on_failure": "exit"
-        }
-      ]
-    },
-    {
-      "env": ["prod"],
-      "sandbox": ["stable1"],
-      "post": [
-        {
-          "command": "./scripts/prod-stable1-check.sh"
         }
       ]
     }

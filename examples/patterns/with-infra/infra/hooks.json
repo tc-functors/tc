@@ -1,17 +1,19 @@
 {
-  "pre": [
-    {
-      "command": "echo 'This is the default pre command'",
-      "on_failure": "exit"
-    }
-  ],
-  "post": [
-    {
-      "command": "echo 'This is the default post command'",
-      "on_failure": "exit"
-    }
-  ],
-  "scopes": [
+  "default": {
+    "pre": [
+      {
+        "command": "echo 'This is the default pre command'",
+        "on_failure": "exit"
+      }
+    ],
+    "post": [
+      {
+        "command": "echo 'This is the default post command'",
+        "on_failure": "exit"
+      }
+    ]
+  },
+  "scoped": [
     {
       "env": ["dev"],
       "pre": [
