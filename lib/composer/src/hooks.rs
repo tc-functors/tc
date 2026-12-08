@@ -1,15 +1,15 @@
 //! This is used to run hooks.json files in your topology.
 //! Flow:
 //! default
-//!     pre - pre-deploy actions needing run before deploy
-//!     post - post-deploy actions needing run post after deploy (smoke test, unittesting, etc)
+//!     pre - pre-deploy actions needing to run before deploy
+//!     post - post-deploy actions needing to run post after deploy (smoke test, unit testing, etc)
 //! scoped
-//!     - this is where you define pre/post deploy actions that need to happen in certain
-//!     envs/sandboxes only. tc default pre/post are actions that will take affect in all sandboxes & envs.
+//!     - This is where you define pre/post deploy actions that need to happen in certain
+//!     envs/sandboxes only. tc default pre/post are actions that will take effect in all sandboxes & envs.
 //!     In the scoped section define a sandbox and or env that the specific action needs to take place in.
-//!     If either sandbox or env is not defined in the scoped section i.e(env: [] or no env) then the this is like a
-//!     wild card value. Example needing to do a smoketest on every tc create for the `dev` env. Another example would
-//!     be post deploy run unittest on sandbox `stable`. In these cases where you only need on scope it is better to
+//!     If either sandbox or env is not defined in the scoped section (i.e. env: [] or no env) then the this is like a
+//!     wildcard value. Example needing to do a smoketest on every tc create for the `dev` env. Another example would
+//!     be post deploy run unittest on sandbox `stable`. In these cases where you only need one scope it is better to
 //!     leave the other blank or an empty array to be consistent.
 //!
 //! > [!NOTE]
@@ -32,7 +32,7 @@ use std::{
 };
 
 /// Deserializing with this on Hook saves valid hooks and solely raises
-/// the hooks that are malformed. ex. comand -> [Warn] skipping invalid hook...
+/// the hooks that are malformed (ex. comand -> [Warn] skipping invalid hook...)
 fn warn_parse<'de, D, T>(d: D) -> Result<Vec<T>, D::Error>
 where
     D: Deserializer<'de>,
@@ -42,7 +42,7 @@ where
     Ok(
         fields.into_iter()
               .filter_map(|v| {
-                serde_json::from_value::<T>(v).map_err(|e| println!("{} skipping invalied hook entry: {}", "[Warn]".yellow(), e))
+                serde_json::from_value::<T>(v).map_err(|e| println!("{} skipping invalid hook entry: {}", "[Warn]".yellow(), e))
                                               .ok()
               }).collect()
     )
@@ -68,8 +68,8 @@ impl Hook {
             Phase::Post => &self.default.post,
         }
     }
-    /// iters through the default phase and chains every scoped section that is a hit by first
-    /// filtering to only matched env/sandbox entires and then making sure those scoped entires
+    /// Iters through the default phase and chains every scoped section that is a hit by first
+    /// filtering to only matched env/sandbox entries and then making sure those scoped entries
     /// are in phase.
     pub fn run_options(&self, phase: &Phase, sandbox: &str, env: &str) -> Vec<&HookOptions> {
         self.hook_phase(phase).iter()
@@ -120,15 +120,15 @@ impl Scope {
             Phase::Post => &self.post,
         }
     }
-    /// Selects the releavant sandbox or env. Since sandbox and env are Options when one
-    /// is not present that value is treated as true, so you dont have to define every env
+    /// Selects the relevant sandbox or env. Since sandbox and env are Options when one
+    /// is not present that value is treated as true, so you do not have to define every env
     /// to run only sandbox scoped hooks. This same logic is applied when env or sandbox is left
     /// as an empty array.
     fn selector(&self, items: &Option<Vec<String>> , opt: &str) -> bool {
         items.as_ref().is_none_or(|item| item.is_empty() || item.iter().any(|n| n == opt))
     }
 
-    /// Simple matches function, gathers every case where env AND sandbox algins. Since missing or
+    /// Simple matches function, gathers every case where env AND sandbox aligns. Since missing or
     /// empty arrays are treated as true matches will pass one sided env, sandbox entries.
     fn matches(&self, sandbox: &str, env: &str) -> bool {
         // if sandbox or env not defined then true
@@ -169,14 +169,14 @@ impl FromStr for Phase {
 /// exists then that data is loaded and attempted to be transformed into
 /// the Hook struct. If a Hook.json file not able to be deserialized at the
 /// top level, (default/scoped) will print and Error message the user.
-/// Create will ultimatily succeed without any hooks running. If there are
-/// any malfomed HookOptions will be printed to the console with a Warn message
+/// Create will ultimately succeed without any hooks running. If there are
+/// any malformed HookOptions will be printed to the console with a Warn message
 /// and ONLY those will be skipped when running.
 pub fn load(infra_dir: &str) -> Hook {
     let hooks_file = format!("{}/hooks.json", infra_dir);
     if index::get().file_exists(&hooks_file) {
         let data: String = u::slurp(&hooks_file);
-        // if there is any failure will warn user in stdout and retrun empty Hook
+        // if there is any failure will warn user in stdout and return empty Hook
         serde_json::from_str(&data).unwrap_or_else(|e| {
             println!("{} failed to load hooks.json at {}: {}", "[Error]".red(), infra_dir, e);
             Hook::default()
@@ -186,17 +186,18 @@ pub fn load(infra_dir: &str) -> Hook {
     }
 }
 
-/// This takes the hooks instance, if the hook is empty the function quickly exits to same
+/// This takes the hooks instance, if the hook is empty the function quickly exits to save
 /// runtime, if not it will parse the phase, this has a strict panic! when the phase is invalid.
 /// To Note here that this can only happen when the phase is incorrectly defined in the codebase.
 /// After the phase type is determined all env, sandbox and default hits are stored and check if empty
 /// to return before any more logic is ran. Only after it is determined that hooks are present do we run
 /// the logic and inform the user, if this is a dry-run only the hook commands are printed, else the commands
-/// are resolved for the respection directiory when present or the current working directory. When a command fails
-/// the on_failure flag (only "exit") is resolved and either exits immediatly or does nothing.
+/// are resolved for the respective directory when present or the current working directory. When a command fails
+/// the on_failure flag (only "exit") is resolved and either exits immediately or does nothing.
 ///
-/// > [!NOTE]
-/// >  runc will panic when the directory does not exists.
+/// # Panics
+/// 1. At runtime runc will panic when the directory does not exist.
+/// 2. Internally when you do not define the proper Phase - only "pre" and "post" are valid.
 pub fn run_hooks(topology: &Topology, sandbox: &str, env: &str, phase: &str, dry_run: bool) {
     let hook = &topology.hooks;
     if hook.empty_hook() {
@@ -216,7 +217,7 @@ pub fn run_hooks(topology: &Topology, sandbox: &str, env: &str, phase: &str, dry
     println!("Running {} hooks...", phase);
     for h in matched_hooks {
         if dry_run {
-            println!("[dry-run] would run {} and hook: {}", phase, h.command);
+            println!("[dry-run] Would run {} hook: {}", phase, h.command);
             continue;
         }
         let dir = match &h.dir {
