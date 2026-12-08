@@ -19,9 +19,11 @@
 use super::index;
 use colored::Colorize;
 use kit as u;
-use serde_derive::{
+use serde::{
     Deserialize,
     Serialize,
+    Deserializer,
+    de::DeserializeOwned,
 };
 use crate::Topology;
 use std::{
@@ -29,11 +31,28 @@ use std::{
     str::FromStr,
 };
 
+/// Deserializing with this on Hook saves valid hooks and solely raises
+/// the hooks that are malformed. ex. comand -> [Warn] skipping invalid hook...
+fn warn_parse<'de, D, T>(d: D) -> Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned,
+{
+    let fields = Vec::<serde_json::Value>::deserialize(d)?;
+    Ok(
+        fields.into_iter()
+              .filter_map(|v| {
+                serde_json::from_value::<T>(v).map_err(|e| println!("{} skipping invalied hook entry: {}", "[Warn]".yellow(), e))
+                                              .ok()
+              }).collect()
+    )
+}
+
 #[derive(Debug, Default, Serialize, Deserialize, Clone, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Hook {
     default: DefaultBlock,
-    #[serde(skip_serializing_if="Vec::is_empty")]
+    #[serde(default, deserialize_with = "warn_parse")]
     scoped: Vec<Scope>,
 }
 
@@ -65,7 +84,9 @@ impl Hook {
 #[derive(Debug, Default, Serialize, Deserialize, Clone, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct DefaultBlock {
+    #[serde(default, deserialize_with = "warn_parse")]
     pre: Vec<HookOptions>,
+    #[serde(default, deserialize_with = "warn_parse")]
     post: Vec<HookOptions>,
 }
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -85,9 +106,9 @@ pub struct Scope {
     env: Option<Vec<String>>,
     #[serde(skip_serializing_if="Option::is_none")]
     sandbox: Option<Vec<String>>,
-    #[serde(skip_serializing_if="Vec::is_empty")]
+    #[serde(default, deserialize_with = "warn_parse", skip_serializing_if="Vec::is_empty")]
     pre: Vec<HookOptions>,
-    #[serde(skip_serializing_if="Vec::is_empty")]
+    #[serde(default, deserialize_with = "warn_parse", skip_serializing_if="Vec::is_empty")]
     post: Vec<HookOptions>,
 }
 
@@ -146,17 +167,18 @@ impl FromStr for Phase {
 
 /// Searches for a hooks.json file in the directory and if that file
 /// exists then that data is loaded and attempted to be transformed into
-/// the Hook struct. If it not able to be deserialized it will Warn the user.
-/// Create will ultimatily succeed without any hooks running.
-///
-/// !TODO make a more liniete deserialzer to only skip bad entries instead of skipping whole file
+/// the Hook struct. If a Hook.json file not able to be deserialized at the
+/// top level, (default/scoped) will print and Error message the user.
+/// Create will ultimatily succeed without any hooks running. If there are
+/// any malfomed HookOptions will be printed to the console with a Warn message
+/// and ONLY those will be skipped when running.
 pub fn load(infra_dir: &str) -> Hook {
     let hooks_file = format!("{}/hooks.json", infra_dir);
     if index::get().file_exists(&hooks_file) {
         let data: String = u::slurp(&hooks_file);
         // if there is any failure will warn user in stdout and retrun empty Hook
         serde_json::from_str(&data).unwrap_or_else(|e| {
-            println!("{} failed to load hooks.json at {}: {}", "[Warn]".yellow(), infra_dir, e);
+            println!("{} failed to load hooks.json at {}: {}", "[Error]".red(), infra_dir, e);
             Hook::default()
         })
     } else {
@@ -173,7 +195,8 @@ pub fn load(infra_dir: &str) -> Hook {
 /// are resolved for the respection directiory when present or the current working directory. When a command fails
 /// the on_failure flag (only "exit") is resolved and either exits immediatly or does nothing.
 ///
-/// Note: runc will panic whenthe directory does not exists.
+/// > [!NOTE]
+/// >  runc will panic when the directory does not exists.
 pub fn run_hooks(topology: &Topology, sandbox: &str, env: &str, phase: &str, dry_run: bool) {
     let hook = &topology.hooks;
     if hook.empty_hook() {
