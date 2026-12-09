@@ -1,0 +1,34 @@
+{
+  "pre": [],
+  "post": [
+    {
+      "command": "tc test -u backfill-config-view-projections -s {{sandbox}} -e {{env}}",
+      "on_failure": "exit"
+    }
+  ],
+  "scoped": [
+    {
+      "env": ["dev"],
+      "pre": [
+        {
+          "command": "tc invoke pre_check"
+        }
+      ],
+      "post": [
+        {
+          "command": "tc invoke post_check",
+          "dir": "path/to"
+        }
+      ]
+    },
+    {
+      "sandbox": ["stable1", "stable2"],
+      "post": [
+        {
+          "command": "./scripts/smoke-test.sh {{sandbox}}",
+          "on_failure": "exit"
+        }
+      ]
+    }
+  ]
+}

@@ -281,28 +281,6 @@ pub async fn diff_between(between: &str, sandbox: Option<String>) {
     }
 }
 
-fn run_hooks(topology: &Topology, key: &str) {
-    if let Some(hooks) = topology.hooks.get(key) {
-        println!("Running {} hooks...", key);
-        for hook in hooks {
-            let dir = match &hook.dir {
-                Some(d) => d,
-                None => &u::pwd(),
-            };
-            let (status, out, _err) = u::runc(&hook.command, dir);
-            if !status {
-                println!("{}: {}", &hook.command, out);
-                if let Some(on_fail) = &hook.on_failure {
-                    match on_fail.as_ref() {
-                        "exit" => std::process::exit(1),
-                        _ => println!("doing nothing"),
-                    }
-                }
-            }
-        }
-    }
-}
-
 // FIXME: use proper hooks
 async fn run_create_hook(auth: &Auth, topology: &Topology, time: &str, force: bool) {
     let Topology {
@@ -408,7 +386,8 @@ pub async fn create(
     let topology = match maybe_topology {
         Some(t) => t,
         None => {
-            let auth = init(profile, None, region.clone()).await;
+            let auth = init(profile.clone(), None, region.clone()).await;
+            let env = u::maybe_string(profile, "default");
             let sandbox = resolver::maybe_sandbox(sandbox);
             let dir = u::pwd();
             println!("Composing topology...");
@@ -426,7 +405,7 @@ pub async fn create(
             let msg = composer::count_of(&ct);
             println!("C: {}", msg);
 
-            run_hooks(&ct, "pre");
+            composer::hooks::run_hooks(&rt, &sandbox, &env, "pre", false);
 
             println!("Resolving topology {} ...", &ct.namespace);
             let rt = resolver::resolve(&auth, &sandbox, &ct, cache, force).await;
@@ -455,20 +434,24 @@ pub async fn create(
         )
         .await;
     }
-    run_hooks(&topology, "post");
+
+    composer::hooks::run_hooks(&topology, &topology.sandbox, &topology.env, "post", false);
 
     println!("Time elapsed: {:#}", u::time_format(duration));
 }
 
 pub async fn dry_run_create(profile: Option<String>, sandbox: Option<String>, recursive: bool) {
-    let auth = init(profile, None, None).await;
+    let auth = init(profile.clone(), None, None).await;
     let sandbox = resolver::maybe_sandbox(sandbox);
+    let env = u::maybe_string(profile, "default");
     let dir = u::pwd();
     println!("Composing topology {} ...", &composer::topology_name(&dir));
     let ct = composer::compose(&dir, recursive);
     let msg = composer::count_of(&ct);
     println!("C: {}", msg);
     println!("Resolving topology {} ...", &ct.namespace);
+    let rt = resolver::render(&auth, &sandbox, &ct).await;
+    composer::hooks::run_hooks(&rt, &sandbox, &env, "pre", true);
     // Pass `force=false` so the resolver exercises `find_modified`,
     // matching what an actual deploy would do. This is what makes a
     // dry-run useful for catching bugs like stale-tag silent no-ops:
@@ -479,6 +462,9 @@ pub async fn dry_run_create(profile: Option<String>, sandbox: Option<String>, re
     let rt = resolver::resolve(&auth, &sandbox, &ct, false, false).await;
     let msg = composer::count_of(&rt);
     println!("R: {}", msg);
+
+    composer::hooks::run_hooks(&rt, &rt.sandbox, &rt.env, "post", true);
+
     create_topology_dry_run(&auth, &rt).await;
 }
 

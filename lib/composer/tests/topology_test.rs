@@ -348,3 +348,78 @@ fn non_recursive_mode_does_not_promote() {
         "non-recursive mode has no child nodes"
     );
 }
+
+#[test]
+fn test_hook_load() -> Result<(), Box<dyn std::error::Error>> {
+    let std_json: composer::hooks::Hook = serde_json::from_str(include_str!("../../../examples/composition/hook/hooks.json"))?;
+    let default = composer::hooks::load("fake/path");  // if change make sure to not have hooks.json
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/composition/hook");
+    let hook = composer::hooks::load(dir);
+    // Hook {
+    //     pre: [],
+    //     post: [],
+    //     scoped: [],
+    // }
+    assert_eq!(default, composer::hooks::Hook::default(), "when hooks is not present it returns an empty Hook");
+    assert_eq!(hook, std_json, "loads hooks.json file as Hook");
+
+    Ok(())
+}
+
+fn run_hooks_parse_harness(phase: &str) -> composer::hooks::Phase {
+    phase.parse::<composer::hooks::Phase>().unwrap()
+}
+
+#[test]
+fn test_hook_run_std() -> Result<(), Box<dyn std::error::Error>> {
+    let std_json: composer::hooks::Hook = serde_json::from_str(include_str!("../../../examples/composition/hook/test-std-hook.json"))?;
+    let sandbox = "default has no use for sandbox";
+    let env = "default has no use for env";
+
+    let matched_pre_hooks: Vec<(&str, Option<&str>)> = std_json
+                                .run_options(&run_hooks_parse_harness("pre"), sandbox, env)
+                                .iter()
+                                .map(|h| (h.command.as_str(), h.dir.as_deref()))
+                                .collect();
+    let matched_post_hooks: Vec<(&str, Option<&str>)> = std_json
+                                .run_options(&run_hooks_parse_harness("post"), sandbox, env)
+                                .iter()
+                                .map(|h| (h.command.as_str(), h.dir.as_deref()))
+                                .collect();
+
+    assert_eq!(matched_pre_hooks, [("tc build --kind extension", Some("./extensions/bg-task"))]);
+    assert_eq!(matched_post_hooks, [("tc test -s {{sandbox}} -e {{env}}", None)]);
+
+
+    Ok(())
+}
+
+#[test]
+fn test_hook_run_scoped() -> Result<(), Box<dyn std::error::Error>> {
+    let scope_json: composer::hooks::Hook = serde_json::from_str(include_str!("../../../examples/composition/hook/test-scoped-hook.json"))?;
+    let sandbox = "stable1";
+    let env = "dev";
+
+    let matched_pre_hooks: Vec<(&str, Option<&str>)> = scope_json
+                                .run_options(&run_hooks_parse_harness("pre"), sandbox, env)
+                                .iter()
+                                .map(|h| (h.command.as_str(), h.dir.as_deref()))
+                                .collect();
+    let matched_post_hooks: Vec<(&str, Option<&str>)> = scope_json
+                                .run_options(&run_hooks_parse_harness("post"), sandbox, env)
+                                .iter()
+                                .map(|h| (h.command.as_str(), h.dir.as_deref()))
+                                .collect();
+
+    let post_test = [
+        ("tc test -u backfill-config-view-projections -s {{sandbox}} -e {{env}}", None),
+        ("tc invoke post_check", Some("path/to")),
+        ("./scripts/smoke-test.sh {{sandbox}}", None),
+        ];
+
+    assert_eq!(matched_pre_hooks, [("tc invoke pre_check", None)]);
+    assert_eq!(matched_post_hooks, post_test);
+
+
+    Ok(())
+}

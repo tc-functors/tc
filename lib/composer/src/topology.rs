@@ -92,7 +92,7 @@ pub struct Topology {
     pub base_roles: HashMap<String, Role>,
     pub tests: HashMap<String, TestSpec>,
     pub transducer: Option<Transducer>,
-    pub hooks: HashMap<String, Vec<Hook>>,
+    pub hooks: Hook,
     pub tc_version: String,
     pub changelog: Vec<String>,
 }
@@ -878,7 +878,7 @@ fn make_standalone(root_ns: &str, dir: &str) -> Topology {
         tests: HashMap::new(),
         config: Config::new(),
         transducer: None,
-        hooks: HashMap::new(),
+        hooks: Hook::default(),
         tc_version: version::tc_version(),
         changelog: vec![],
     }
