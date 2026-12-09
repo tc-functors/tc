@@ -42,7 +42,7 @@ where
     Ok(
         fields.into_iter()
               .filter_map(|v| {
-                serde_json::from_value::<T>(v).map_err(|e| println!("{} skipping invalid hook entry: {}", "[Warn]".yellow(), e))
+                serde_json::from_value::<T>(v).map_err(|e| eprintln!("{} skipping invalid hook entry: {}", "[Warn]".yellow(), e))
                                               .ok()
               }).collect()
     )
@@ -156,9 +156,9 @@ pub fn load(infra_dir: &str) -> Hook {
     let hooks_file = format!("{}/hooks.json", infra_dir);
     if index::get().file_exists(&hooks_file) {
         let data: String = u::slurp(&hooks_file);
-        // if there is any failure will warn user in stdout and return empty Hook
+        // if there is any failure will warn user in stderr and return empty Hook
         serde_json::from_str(&data).unwrap_or_else(|e| {
-            println!("{} failed to load hooks.json at {}: {}", "[Error]".red(), infra_dir, e);
+            eprintln!("{} Skipping all hooks, failed to load hooks.json at {}: {}", "[Error]".red(), infra_dir, e);
             Hook::default()
         })
     } else {
