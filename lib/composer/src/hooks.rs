@@ -1,8 +1,9 @@
 //! This is used to run hooks.json files in your topology.
 //! Flow:
-//! default
-//!     pre - pre-deploy actions needing to run before deploy
-//!     post - post-deploy actions needing to run post after deploy (smoke test, unit testing, etc)
+//! pre
+//!    - default pre-deploy actions needing to run before deploy
+//! post
+//!    - default post-deploy actions needing to run post after deploy (smoke test, unit testing, etc)
 //! scoped
 //!     - This is where you define pre/post deploy actions that need to happen in certain
 //!     envs/sandboxes only. tc default pre/post are actions that will take effect in all sandboxes & envs.
@@ -12,9 +13,9 @@
 //!     be post deploy run unittest on sandbox `stable`. In these cases where you only need one scope it is better to
 //!     leave the other blank or an empty array to be consistent.
 //!
-//! > [!NOTE]
-//! > currently pre commands use -s sandbox and -e env. when env is not supplied it falls back to "default" to follow current functionality
-//! > post uses resolved {{sandbox}} and {{env}} which has the same fallback baked in as pre
+//! >[!NOTE]
+//! >currently pre commands use -s sandbox and -e env. when env is not supplied it falls back to "default" to follow current functionality
+//!  post uses resolved {{sandbox}} and {{env}} which has the same fallback baked in as pre
 
 use super::index;
 use colored::Colorize;
@@ -31,8 +32,7 @@ use std::{
     str::FromStr,
 };
 
-/// Deserializing with this on Hook saves valid hooks and solely raises
-/// the hooks that are malformed (ex. comand -> [Warn] skipping invalid hook...)
+/// deserializes the hooks, warns when malformed (ex. comand -> [Warn] skipping invalid hook...)
 fn warn_parse<'de, D, T>(d: D) -> Result<Vec<T>, D::Error>
 where
     D: Deserializer<'de>,
@@ -51,26 +51,26 @@ where
 #[derive(Debug, Default, Serialize, Deserialize, Clone, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Hook {
-    default: DefaultBlock,
-    #[serde(default, deserialize_with = "warn_parse")]
+    #[serde(default, deserialize_with = "warn_parse", skip_serializing_if="Vec::is_empty")]
+    pre: Vec<HookOptions>,
+    #[serde(default, deserialize_with = "warn_parse", skip_serializing_if="Vec::is_empty")]
+    post: Vec<HookOptions>,
+    #[serde(default, deserialize_with = "warn_parse", skip_serializing_if="Vec::is_empty")]
     scoped: Vec<Scope>,
 }
 
 impl Hook {
-    /// Check if each entry is empty, this would be true in the Hook::default case
     fn empty_hook(&self) -> bool {
-        self.default.pre.is_empty() && self.default.post.is_empty() && self.scoped.is_empty()
+        self.pre.is_empty() && self.post.is_empty() && self.scoped.is_empty()
     }
     /// gives blocks defined under the respective phase
     fn hook_phase(&self, phase: &Phase) -> &[HookOptions] {
         match phase {
-            Phase::Pre => &self.default.pre,
-            Phase::Post => &self.default.post,
+            Phase::Pre => &self.pre,
+            Phase::Post => &self.post,
         }
     }
-    /// Iters through the default phase and chains every scoped section that is a hit by first
-    /// filtering to only matched env/sandbox entries and then making sure those scoped entries
-    /// are in phase.
+    /// collects all Phase commands where when it matches the sandbox and/or env plus the default phase block
     pub fn run_options(&self, phase: &Phase, sandbox: &str, env: &str) -> Vec<&HookOptions> {
         self.hook_phase(phase).iter()
                                .chain(
@@ -81,14 +81,6 @@ impl Hook {
     }
 }
 
-#[derive(Debug, Default, Serialize, Deserialize, Clone, PartialEq)]
-#[serde(default, deny_unknown_fields)]
-pub struct DefaultBlock {
-    #[serde(default, deserialize_with = "warn_parse")]
-    pre: Vec<HookOptions>,
-    #[serde(default, deserialize_with = "warn_parse")]
-    post: Vec<HookOptions>,
-}
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct HookOptions {
@@ -113,26 +105,19 @@ pub struct Scope {
 }
 
 impl Scope {
-    /// gives blocks defined under the respective phase
     fn scope_phase(&self, phase: &Phase) -> &[HookOptions] {
         match phase {
             Phase::Pre => &self.pre,
             Phase::Post => &self.post,
         }
     }
-    /// Selects the relevant sandbox or env. Since sandbox and env are Options when one
-    /// is not present that value is treated as true, so you do not have to define every env
-    /// to run only sandbox scoped hooks. This same logic is applied when env or sandbox is left
-    /// as an empty array.
+    /// missing or x: [] -> true
     fn selector(&self, items: &Option<Vec<String>> , opt: &str) -> bool {
         items.as_ref().is_none_or(|item| item.is_empty() || item.iter().any(|n| n == opt))
     }
 
-    /// Simple matches function, gathers every case where env AND sandbox aligns. Since missing or
-    /// empty arrays are treated as true matches will pass one sided env, sandbox entries.
     fn matches(&self, sandbox: &str, env: &str) -> bool {
-        // if sandbox or env not defined then true
-        // needs both to match if both are present
+        // if sandbox or env not defined then true, needs both to match if both are present
         self.selector(&self.env, env) && self.selector(&self.sandbox, sandbox)
     }
 }
@@ -165,13 +150,8 @@ impl FromStr for Phase {
     }
 }
 
-/// Searches for a hooks.json file in the directory and if that file
-/// exists then that data is loaded and attempted to be transformed into
-/// the Hook struct. If a Hook.json file not able to be deserialized at the
-/// top level, (default/scoped) will print and Error message the user.
-/// Create will ultimately succeed without any hooks running. If there are
-/// any malformed HookOptions will be printed to the console with a Warn message
-/// and ONLY those will be skipped when running.
+/// Loads `hooks.json` from `infra_dir`: returns an empty `Hook` if missing, prints `[Error]`
+/// and runs no hooks if the file can't be parsed, and skips malformed entries with a `[Warn]`
 pub fn load(infra_dir: &str) -> Hook {
     let hooks_file = format!("{}/hooks.json", infra_dir);
     if index::get().file_exists(&hooks_file) {
@@ -186,14 +166,7 @@ pub fn load(infra_dir: &str) -> Hook {
     }
 }
 
-/// This takes the hooks instance, if the hook is empty the function quickly exits to save
-/// runtime, if not it will parse the phase, this has a strict panic! when the phase is invalid.
-/// To Note here that this can only happen when the phase is incorrectly defined in the codebase.
-/// After the phase type is determined all env, sandbox and default hits are stored and check if empty
-/// to return before any more logic is ran. Only after it is determined that hooks are present do we run
-/// the logic and inform the user, if this is a dry-run only the hook commands are printed, else the commands
-/// are resolved for the respective directory when present or the current working directory. When a command fails
-/// the on_failure flag (only "exit") is resolved and either exits immediately or does nothing.
+/// Runs the matching `pre` or `post` hooks for this sandbox/env, or only prints them when `dry_run`.
 ///
 /// # Panics
 /// 1. At runtime runc will panic when the directory does not exist.
@@ -201,7 +174,6 @@ pub fn load(infra_dir: &str) -> Hook {
 pub fn run_hooks(topology: &Topology, sandbox: &str, env: &str, phase: &str, dry_run: bool) {
     let hook = &topology.hooks;
     if hook.empty_hook() {
-        // save the runtime on empty/missing hook.json
         return;
     }
     let phase_type = phase.parse::<Phase>().unwrap_or_else(|e| {
@@ -213,8 +185,9 @@ pub fn run_hooks(topology: &Topology, sandbox: &str, env: &str, phase: &str, dry
         // return if there are no matching options in the hooks file
         return;
     }
-    // current logic
-    println!("Running {} hooks...", phase);
+    if !dry_run {
+        println!("Running {} hooks...", phase);
+    }
     for h in matched_hooks {
         if dry_run {
             println!("[dry-run] Would run {} hook: {}", phase, h.command);

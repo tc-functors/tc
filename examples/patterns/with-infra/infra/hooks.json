@@ -1,24 +1,22 @@
 {
-  "default": {
-    "pre": [
-      {
-        "command": "echo 'This is the default pre command'",
-        "on_failure": "exit"
-      }
-    ],
-    "post": [
-      {
-        "command": "echo 'This is the default post command'",
-        "on_failure": "exit"
-      }
-    ]
-  },
+  "pre": [
+    {
+      "command": "echo 'This is the default pre command'",
+      "on_failure": "exit"
+    }
+  ],
+  "post": [
+    {
+      "command": "echo 'This is the default post command'",
+      "on_failure": "exit"
+    }
+  ],
   "scoped": [
     {
       "env": ["dev"],
       "pre": [
         {
-          "command": "echo 'pre action scoped only to dev env and any sandbox'"
+          "command": "echo 'env={{env}} pre action scoped only to dev env and any sandbox'"
         }
       ],
       "post": [
@@ -31,7 +29,7 @@
       "sandbox": ["stable1", "stable2"],
       "post": [
         {
-          "command": "echo 'post only for stable1 or stable2 sandbox and any env'",
+          "command": "echo 'sandbox={{sandbox}} post only for stable1 or stable2 sandbox and any env'",
           "on_failure": "exit"
         }
       ]

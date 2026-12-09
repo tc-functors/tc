@@ -358,7 +358,7 @@ fn test_hook_load() -> Result<(), Box<dyn std::error::Error>> {
     // Hook {
     //     pre: [],
     //     post: [],
-    //     scopes: [],
+    //     scoped: [],
     // }
     assert_eq!(default, composer::hooks::Hook::default(), "when hooks is not present it returns an empty Hook");
     assert_eq!(hook, std_json, "loads hooks.json file as Hook");

@@ -405,7 +405,7 @@ pub async fn create(
             let msg = composer::count_of(&ct);
             println!("C: {}", msg);
 
-            composer::hooks::run_hooks(&ct, &sandbox, &env, "pre", false);
+            composer::hooks::run_hooks(&rt, &sandbox, &env, "pre", false);
 
             println!("Resolving topology {} ...", &ct.namespace);
             let rt = resolver::resolve(&auth, &sandbox, &ct, cache, force).await;
@@ -450,7 +450,8 @@ pub async fn dry_run_create(profile: Option<String>, sandbox: Option<String>, re
     let msg = composer::count_of(&ct);
     println!("C: {}", msg);
     println!("Resolving topology {} ...", &ct.namespace);
-    composer::hooks::run_hooks(&ct, &sandbox, &env, "pre", true);
+    let rt = resolver::render(&auth, &sandbox, &ct).await;
+    composer::hooks::run_hooks(&rt, &sandbox, &env, "pre", true);
     // Pass `force=false` so the resolver exercises `find_modified`,
     // matching what an actual deploy would do. This is what makes a
     // dry-run useful for catching bugs like stale-tag silent no-ops:

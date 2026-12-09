@@ -1,13 +1,11 @@
 {
-  "default": {
-    "pre": [],
-    "post": [
-      {
-        "command": "tc test -u backfill-config-view-projections -s {{sandbox}} -e {{env}}",
-        "on_failure": "exit"
-      }
-    ]
-  },
+  "pre": [],
+  "post": [
+    {
+      "command": "tc test -u backfill-config-view-projections -s {{sandbox}} -e {{env}}",
+      "on_failure": "exit"
+    }
+  ],
   "scoped": [
     {
       "env": ["dev"],
