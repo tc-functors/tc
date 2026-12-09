@@ -80,3 +80,13 @@ pub async fn _delete_subscription_filter(
         Err(_) => Ok(()),
     }
 }
+
+pub async fn update_retention_policy(client: &Client, group: &str, days: i32) {
+    client
+        .put_retention_policy()
+        .log_group_name(s!(group))
+        .retention_in_days(days)
+        .send()
+        .await
+        .unwrap();
+}

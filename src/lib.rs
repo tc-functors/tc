@@ -280,7 +280,6 @@ pub async fn diff_between(between: &str, sandbox: Option<String>) {
         differ::diff(&topology, &from, &to);
     }
 }
-
 // FIXME: use proper hooks
 async fn run_create_hook(auth: &Auth, topology: &Topology, time: &str, force: bool) {
     let Topology {

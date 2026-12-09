@@ -21,6 +21,8 @@ mod sfn_ext;
 pub struct LogConfig {
     pub group: String,
     pub group_arn: String,
+    pub include_execution_data: bool,
+    pub retention_days: i32
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -76,9 +78,23 @@ impl Flow {
         };
 
         let lg = "/aws/vendedlogs/tc/{{namespace}}-{{sandbox}}/states";
+
+        let retention_days = match &spec.logs {
+            Some(l) => l.retention_days,
+            None => 90
+        };
+
+
+        let include_execution_data = match &spec.logs {
+            Some(l) => l.include_execution_data,
+            None => true
+        };
+
         let log_config = LogConfig {
             group: s!(lg),
             group_arn: template::log_group_arn(&lg),
+            include_execution_data: include_execution_data,
+            retention_days: retention_days
         };
 
         match def {

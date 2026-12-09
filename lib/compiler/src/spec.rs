@@ -66,6 +66,13 @@ pub struct Functions {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct LogConfig {
+    pub include_execution_data: bool,
+    pub retention_days: i32,
+}
+
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct ScheduleSpec {
     pub cron: String,
     pub target: String,
@@ -141,6 +148,8 @@ pub struct TopologySpec {
     #[serde(default)]
     pub function_dirs: Option<Vec<String>>,
 
+    pub logs: Option<LogConfig>,
+
     #[serde(default = "default_nodes")]
     pub nodes: Nodes,
     pub functions: Option<HashMap<String, InlineFunctionSpec>>,
@@ -169,6 +178,7 @@ impl Default for TopologySpec {
             dir: Some(u::pwd()),
             hyphenated_names: false,
             version: None,
+            logs: None,
             infra: None,
             config: None,
             mode: None,

@@ -1,5 +1,4 @@
 use composer::Flow;
-use configurator as c;
 use kit as u;
 use kit::*;
 use provider::{
@@ -109,20 +108,20 @@ pub async fn update_logs(auth: &Auth, sfn_arn: &str, flow: &Flow) {
         ..
     } = flow;
 
-    let include_exec_data = match c::getenv("TC_SFN_DEBUG") {
-        Ok(_) => true,
-        Err(_) => {
-            if mode == "Express" {
-                true
-            } else {
-                false
-            }
-        }
+    let include_exec_data = if mode == "Express" {
+            true
+        } else {
+            log_config.include_execution_data
     };
 
     cloudwatch::create_log_group(cw_client.clone(), &log_config.group)
         .await
         .unwrap();
+
+    cloudwatch::update_retention_policy(&cw_client, &log_config.group, log_config.retention_days.clone())
+        .await;
+
+
     println!(
         "Updating state {} (logging) mode: {} tracing: {}",
         name, mode, include_exec_data
