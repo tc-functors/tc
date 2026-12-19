@@ -71,7 +71,7 @@ pub fn render_paragraph(json: String, frame: &mut Frame, area: Rect, focus: &Foc
     // 0 for x scrolling
     let paragraph = Paragraph::new(lines).scroll((*scroll, 0)).block(
         Block::default()
-            .title(format!(" {name} "))  // lets try to pass in name of file to be snazzy -- self.name prolly not right
+            .title(format!(" {name} "))  // trying to pass in name of file to be snazzy -- self.namespace prolly not right -- i think self.name in Details is right !TODO
             .borders(Borders::ALL)
             .border_style(Style::default().fg(border_color)),
     );
