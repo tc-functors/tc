@@ -28,6 +28,7 @@ use ratatui::{
     },
     widgets::{
         Block,
+        Borders,
         Scrollbar,
         ScrollbarOrientation,
     },
@@ -43,7 +44,10 @@ mod color;
 mod detail;
 mod tree;
 
-use detail::Detail;
+use detail::{
+    Detail,
+    Focus
+};
 
 #[must_use]
 struct App<'a> {
@@ -51,6 +55,7 @@ struct App<'a> {
     topology: Topology,
     state: TreeState<&'a str>,
     items: Vec<TreeItem<'a, &'a str>>,
+    file_scroll: u16
 }
 
 impl<'a> App<'a> {
@@ -69,10 +74,16 @@ impl<'a> App<'a> {
                 tree::make_queues(topology),
                 tree::make_roles(topology),
             ],
+            file_scroll: 0,
         }
     }
 
-    fn draw(&mut self, frame: &mut Frame) {
+    fn draw(&mut self, frame: &mut Frame, focus: &Focus) {
+        let border_color = match focus {
+            Focus::FileFinder => Color::White,
+            _ => Color::DarkGray,
+        };
+
         let area = frame.area();
 
         let layout = Layout::default()
@@ -82,7 +93,11 @@ impl<'a> App<'a> {
 
         let sidebar = Tree::new(&self.items)
             .expect("all item identifiers are unique")
-            .block(Block::bordered().title(self.namespace.clone()))
+            .block(Block::bordered()
+            .title(self.namespace.clone())
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(border_color))
+        )
             .experimental_scrollbar(Some(
                 Scrollbar::new(ScrollbarOrientation::VerticalRight)
                     .begin_symbol(None)
@@ -110,7 +125,7 @@ impl<'a> App<'a> {
         };
 
         frame.render_stateful_widget(sidebar, layout[0], &mut self.state);
-        detail.render(frame, layout[1]);
+        detail.render(frame, layout[1], focus, self.namespace.clone(), &mut self.file_scroll);
     }
 }
 
@@ -120,37 +135,55 @@ where
     B::Error: From<std::io::Error>,
 {
     const DEBOUNCE: Duration = Duration::from_millis(20); // 50 FPS
-
-    terminal.draw(|frame| app.draw(frame))?;
+    let mut focus = Focus::FileFinder;
+    terminal.draw(|frame| app.draw(frame, &focus))?;
 
     let mut debounce: Option<Instant> = None;
+    // highlights which section is relevant for the key strokes
+
 
     loop {
         let timeout = debounce.map_or(DEBOUNCE, |start| DEBOUNCE.saturating_sub(start.elapsed()));
         if crossterm::event::poll(timeout)? {
             let update = match crossterm::event::read()? {
                 Event::Key(key) if !matches!(key.kind, KeyEventKind::Press) => false,
-                Event::Key(key) => match key.code {
-                    KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                Event::Key(key) => match (key.code, &focus) {
+                    (KeyCode::Char('c'), _) if key.modifiers.contains(KeyModifiers::CONTROL) => {
                         return Ok(());
                     }
-                    KeyCode::Char('q') => return Ok(()),
-                    KeyCode::Char('\n' | ' ') => app.state.toggle_selected(),
-                    KeyCode::Left => app.state.key_left(),
-                    KeyCode::Right => app.state.key_right(),
-                    KeyCode::Down => app.state.key_down(),
-                    KeyCode::Up => app.state.key_up(),
-                    KeyCode::Esc => app.state.select(Vec::new()),
-                    KeyCode::Home => app.state.select_first(),
-                    KeyCode::End => app.state.select_last(),
-                    KeyCode::PageDown => app.state.scroll_down(3),
-                    KeyCode::PageUp => app.state.scroll_up(3),
+                    (KeyCode::Char('q'), _) => return Ok(()),
+                    (KeyCode::Char('\n' | ' '), Focus::FileFinder) => app.state.toggle_selected(),
+                    (KeyCode::Left, Focus::FileFinder) => app.state.key_left(),
+                    (KeyCode::Right, Focus::FileFinder) => app.state.key_right(),
+                    (KeyCode::Down, Focus::FileFinder) => app.state.key_down(),
+                    (KeyCode::Up, Focus::FileFinder) => app.state.key_up(),
+                    (KeyCode::Esc, Focus::FileFinder) => app.state.select(Vec::new()),
+                    (KeyCode::Home, Focus::FileFinder) => app.state.select_first(),
+                    (KeyCode::End, Focus::FileFinder) => app.state.select_last(),
+                    (KeyCode::PageDown, Focus::FileFinder) => app.state.scroll_down(3),
+                    (KeyCode::PageUp, Focus::FileFinder) => app.state.scroll_up(3),
+                    (KeyCode::Tab, _) => {
+                        focus = match focus {
+                            Focus::FileFinder => Focus::File,
+                            Focus::File => Focus::FileFinder,
+                        };
+                        true
+                    },
                     _ => false,
                 },
-                Event::Mouse(mouse) => match mouse.kind {
-                    MouseEventKind::ScrollDown => app.state.scroll_down(1),
-                    MouseEventKind::ScrollUp => app.state.scroll_up(1),
-                    MouseEventKind::Down(_button) => {
+                Event::Mouse(mouse) => match (mouse.kind, &focus) {
+                    (MouseEventKind::ScrollDown, Focus::FileFinder) => app.state.scroll_down(1),
+                    (MouseEventKind::ScrollUp, Focus::FileFinder) => app.state.scroll_up(1),
+                    (MouseEventKind::ScrollDown, Focus::File) => {
+                        app.file_scroll = app.file_scroll.saturating_add(1);
+                        true
+                    },
+                    (MouseEventKind::ScrollUp, Focus::File) => {
+                        let initial = app.file_scroll;
+                        app.file_scroll = initial.saturating_sub(1);
+                        initial != app.file_scroll
+                    },
+                    (MouseEventKind::Down(_button), Focus::FileFinder) => {
                         app.state.click_at(Position::new(mouse.column, mouse.row))
                     }
                     _ => false,
@@ -164,7 +197,7 @@ where
         }
         if debounce.is_some_and(|debounce| debounce.elapsed() > DEBOUNCE) {
             terminal.draw(|frame| {
-                app.draw(frame);
+                app.draw(frame, &focus);
 
                 // Performance info in top right corner
                 {

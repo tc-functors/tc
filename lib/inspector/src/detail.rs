@@ -5,11 +5,13 @@ use composer::{
     aws::mutation::Resolver,
 };
 use ratatui::{
-    Frame,
-    buffer::Buffer,
-    layout::Rect,
-    text::Span,
-    widgets::Widget,
+    Frame, buffer::Buffer, layout::Rect, style::{Color, Style}, text::Span, widgets::Widget,
+};
+use ratatui::text::{
+    Line
+};
+use ratatui::widgets::{
+    Paragraph, Block, Borders,
 };
 use serde_derive::{
     Deserialize,
@@ -53,6 +55,30 @@ impl Widget for JsonWidget {
     }
 }
 
+pub fn render_paragraph(json: String, frame: &mut Frame, area: Rect, focus: &Focus, name: String, scroll: &mut u16) {
+    let border_color = match focus {
+        Focus::File => Color::White,
+        _ => Color::DarkGray,
+    };
+
+    let lines: Vec<Line> = json.lines()
+                            .map(|j| Line::from(ansi_to_spans(j)))
+                            .collect();
+
+    let height = area.height.saturating_sub(2) as usize;
+    *scroll = (*scroll).min(lines.len().saturating_sub(height) as u16);
+
+    // 0 for x scrolling
+    let paragraph = Paragraph::new(lines).scroll((*scroll, 0)).block(
+        Block::default()
+            .title(format!(" {name} "))  // lets try to pass in name of file to be snazzy -- self.name prolly not right
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(border_color)),
+    );
+
+    frame.render_widget(paragraph, area);
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 struct Types {
     input: HashMap<String, String>,
@@ -73,48 +99,54 @@ pub struct Detail {
 }
 
 impl Detail {
-    pub fn render(&self, frame: &mut Frame, area: Rect) {
+    pub fn render(&self, frame: &mut Frame, area: Rect, focus: &Focus, name: String, file_scroll: &mut u16) {
         if !self.name.is_empty() {
             match self.entity.as_ref() {
                 "routes" => {
                     let d = self.topology.routes.get(&self.name).unwrap();
                     let pretty = to_colored_json_auto(&d).unwrap();
-                    let widget = JsonWidget { content: pretty };
-                    frame.render_widget(widget, area);
+                    // let widget = JsonWidget { content: pretty };
+                    // frame.render_widget(widget, area);
+                    render_paragraph(pretty, frame, area, focus, name, file_scroll);
                 }
                 "events" => {
                     let d = self.topology.events.get(&self.name).unwrap();
                     let pretty = to_colored_json_auto(&d).unwrap();
-                    let widget = JsonWidget { content: pretty };
-                    frame.render_widget(widget, area);
+                    // let widget = JsonWidget { content: pretty };
+                    // frame.render_widget(widget, area);
+                    render_paragraph(pretty, frame, area, focus, name, file_scroll);
                 }
 
                 "pages" => {
                     let d = self.topology.pages.get(&self.name).unwrap();
                     let pretty = to_colored_json_auto(&d).unwrap();
-                    let widget = JsonWidget { content: pretty };
-                    frame.render_widget(widget, area);
+                    // let widget = JsonWidget { content: pretty };
+                    // frame.render_widget(widget, area);
+                    render_paragraph(pretty, frame, area, focus, name, file_scroll);
                 }
 
                 "roles" => {
                     let d = self.topology.roles.get(&self.name).unwrap();
                     let pretty = to_colored_json_auto(&d).unwrap();
-                    let widget = JsonWidget { content: pretty };
-                    frame.render_widget(widget, area);
+                    // let widget = JsonWidget { content: pretty };
+                    // frame.render_widget(widget, area);
+                    render_paragraph(pretty, frame, area, focus, name, file_scroll);
                 }
 
                 "queues" => {
                     let d = self.topology.queues.get(&self.name).unwrap();
                     let pretty = to_colored_json_auto(&d).unwrap();
-                    let widget = JsonWidget { content: pretty };
-                    frame.render_widget(widget, area);
+                    // let widget = JsonWidget { content: pretty };
+                    // frame.render_widget(widget, area);
+                    render_paragraph(pretty, frame, area, focus, name, file_scroll);
                 }
 
                 "channels" => {
                     let d = self.topology.channels.get(&self.name).unwrap();
                     let pretty = to_colored_json_auto(&d).unwrap();
-                    let widget = JsonWidget { content: pretty };
-                    frame.render_widget(widget, area);
+                    // let widget = JsonWidget { content: pretty };
+                    // frame.render_widget(widget, area);
+                    render_paragraph(pretty, frame, area, focus, name, file_scroll);
                 }
 
                 "mutations" => {
@@ -137,8 +169,9 @@ impl Detail {
                         };
 
                         let pretty = to_colored_json_auto(&mutation).unwrap();
-                        let widget = JsonWidget { content: pretty };
-                        frame.render_widget(widget, area);
+                        // let widget = JsonWidget { content: pretty };
+                        // frame.render_widget(widget, area);
+                        render_paragraph(pretty, frame, area, focus, name, file_scroll);
                     }
                 }
 
@@ -152,17 +185,19 @@ impl Detail {
                             "role" => to_colored_json_auto(&f.runtime.role).unwrap(),
                             _ => to_colored_json_auto(&f).unwrap(),
                         };
-                        let widget = JsonWidget { content: pretty };
+                        // let widget = JsonWidget { content: pretty };
 
-                        frame.render_widget(widget, area);
+                        // frame.render_widget(widget, area);
+                        render_paragraph(pretty, frame, area, focus, name, file_scroll);
                     }
                 }
 
                 _ => {
                     let d: HashMap<String, String> = HashMap::new();
                     let pretty = to_colored_json_auto(&d).unwrap();
-                    let widget = JsonWidget { content: pretty };
-                    frame.render_widget(widget, area);
+                    // let widget = JsonWidget { content: pretty };
+                    // frame.render_widget(widget, area);
+                    render_paragraph(pretty, frame, area, focus, name, file_scroll);
                 }
             }
         } else {
@@ -170,11 +205,17 @@ impl Detail {
                 "mutations" => {
                     let d: HashMap<String, String> = HashMap::new();
                     let pretty = to_colored_json_auto(&d).unwrap();
-                    let widget = JsonWidget { content: pretty };
-                    frame.render_widget(widget, area);
+                    // let widget = JsonWidget { content: pretty };
+                    // frame.render_widget(widget, area);
+                    render_paragraph(pretty, frame, area, focus, name, file_scroll);
                 }
                 _ => (),
             }
         }
     }
+}
+
+pub enum Focus {
+    FileFinder,
+    File,
 }
