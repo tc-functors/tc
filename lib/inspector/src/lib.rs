@@ -84,6 +84,13 @@ impl<'a> App<'a> {
         }
     }
 
+    fn clear_search(&mut self) {
+        self.input.reset();
+        self.search_string.clear();
+        self.next = false;
+        self.match_idx = 0;
+    }
+
     fn draw(&mut self, frame: &mut Frame, focus: &Focus) {
         let border_color = match focus {
             Focus::FileFinder => Color::White,
@@ -106,7 +113,7 @@ impl<'a> App<'a> {
         // need to put the file scan in main block still and add search feature
         let [finder_area, file_area] = main_block.inner(main_area).layout(&Layout::horizontal([
             Constraint::Length(40),
-            Constraint::Percentage(60),
+            Constraint::Fill(1),
         ]));
 
         let sidebar = Tree::new(&self.items)
@@ -241,14 +248,20 @@ where
                     (KeyCode::End, Focus::FileFinder) => app.state.select_last(),
                     (KeyCode::PageDown, Focus::FileFinder) => app.state.scroll_down(3),
                     (KeyCode::PageUp, Focus::FileFinder) => app.state.scroll_up(3),
-                    (KeyCode::Tab, Focus::FileFinder) => { focus = Focus::File; true }
-                    (KeyCode::Tab, Focus::File) => { focus = Focus::FileFinder; true }
+                    (KeyCode::Tab, Focus::FileFinder) => {
+                        focus = Focus::File;
+                        app.file_scroll = 0;
+                        app.clear_search();
+                        true
+                    }
+                    (KeyCode::Tab, Focus::File) => {
+                        focus = Focus::FileFinder;
+                        app.clear_search();
+                        true
+                    }
                     (KeyCode::Char('s'), Focus::File) =>{ focus = Focus::Search; true }
                     (KeyCode::Char('c'), Focus::File) => {
-                        app.input.reset();
-                        app.search_string = String::from("");
-                        app.next = false;
-                        app.match_idx = 0;
+                        app.clear_search();
                         true
                     }
                     (KeyCode::Char('n'), Focus::File) => { app.match_idx += 1; app.next = true; true }
