@@ -1,36 +1,30 @@
 use composer::Topology;
 use core::time::Duration;
 use ratatui::{
-    Frame,
-    Terminal,
-    backend::{
+    Frame, Terminal, backend::{
         Backend,
         CrosstermBackend,
-    },
-    crossterm,
-    crossterm::event::{
+    }, crossterm::{self, event::{
         Event,
         KeyCode,
         KeyEventKind,
         KeyModifiers,
         MouseEventKind,
-    },
-    layout::{
+    }}, layout::{
         Constraint,
-        Direction,
         Layout,
         Position,
-    },
-    style::{
+        Rect,
+    }, style::{
         Color,
         Modifier,
         Style,
-    },
-    widgets::{
-        Block,
-        Borders,
-        Scrollbar,
-        ScrollbarOrientation,
+        Stylize,
+    }, text::{
+        Line,
+        ToLine,
+    }, widgets::{
+        Block, Borders, Paragraph, Scrollbar, ScrollbarOrientation, Clear
     },
 };
 use std::time::Instant;
@@ -49,13 +43,21 @@ use detail::{
     Focus
 };
 
+use tui_input::{
+    Input, backend::crossterm::EventHandler,
+};
+
 #[must_use]
 struct App<'a> {
     namespace: String,
     topology: Topology,
     state: TreeState<&'a str>,
     items: Vec<TreeItem<'a, &'a str>>,
-    file_scroll: u16
+    file_scroll: u16,
+    input: Input,
+    search_string: String,
+    next: bool,
+    match_idx: usize,
 }
 
 impl<'a> App<'a> {
@@ -75,6 +77,10 @@ impl<'a> App<'a> {
                 tree::make_roles(topology),
             ],
             file_scroll: 0,
+            input: Input::default(),
+            search_string: String::from(""),
+            next: false,
+            match_idx: 0,
         }
     }
 
@@ -84,17 +90,29 @@ impl<'a> App<'a> {
             _ => Color::DarkGray,
         };
 
-        let area = frame.area();
+        let [main_area, footer] = frame.area().layout(&Layout::vertical([
+            Constraint::Fill(1),
+            Constraint::Length(1),
+        ]));
 
-        let layout = Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([Constraint::Length(40), Constraint::Percentage(60)])
-            .split(area);
+        let main_block = Block::default()
+                .title(Line::from(" tc inspect ").centered())
+                .borders(Borders::ALL)
+                .border_style(Style::default().fg(Color::DarkGray));
+
+        // frame around the main area
+        frame.render_widget(&main_block, main_area);
+
+        // need to put the file scan in main block still and add search feature
+        let [finder_area, file_area] = main_block.inner(main_area).layout(&Layout::horizontal([
+            Constraint::Length(40),
+            Constraint::Percentage(60),
+        ]));
 
         let sidebar = Tree::new(&self.items)
             .expect("all item identifiers are unique")
             .block(Block::bordered()
-            .title(self.namespace.clone())
+            .title(format!(" {} ", self.namespace.clone()))
             .borders(Borders::ALL)
             .border_style(Style::default().fg(border_color))
         )
@@ -124,8 +142,55 @@ impl<'a> App<'a> {
             component: component,
         };
 
-        frame.render_stateful_widget(sidebar, layout[0], &mut self.state);
-        detail.render(frame, layout[1], focus, self.namespace.clone(), &mut self.file_scroll);
+        frame.render_stateful_widget(sidebar, finder_area, &mut self.state);
+        detail.render(frame, file_area, focus, &mut self.file_scroll, &self.search_string, &mut self.next, &self.match_idx);
+
+        if matches!(focus, Focus::Search) {
+            let width = 50u16.min(file_area.width / 2);
+            let pop_up = Rect::new(
+                file_area.x + (file_area.width / 2).saturating_sub(width / 2), // centering
+                file_area.y,
+                width,
+                3,
+            );
+            frame.render_widget(Clear, pop_up);
+
+            frame.render_widget(
+                Paragraph::new(self.input.to_line().white()).block(
+                    Block::default()
+                        .title(" search ")
+                        .borders(Borders::ALL)
+                        .style(Style::new().bg(Color::Black))
+                        .border_style(Style::new().fg(Color::LightYellow)),
+                ),
+                pop_up);
+
+            frame.set_cursor_position((pop_up.x + 1 + self.input.visual_cursor() as u16, pop_up.y + 1));
+        }
+
+        let footer_text = match focus {
+            Focus::FileFinder => Line::from(vec![
+                    " q-uit ".white().on_black(),
+                    " ←/→ ".white().on_black(),
+                    " ↑/↓ ".white().on_black(),
+                    " tab ".white().on_black(),
+                    " scroll ".white().on_black(),
+                    ]).centered(),
+            Focus::File => Line::from(vec![
+                " q-uit ".white().on_black(),
+                " s-earch ".white().on_black(),
+                " n/N ".white().on_black(),
+                " c-lear ".white().on_black(),
+                " tab ".white().on_black(),
+                " scroll ".white().on_black(),
+                ]).centered(),
+            Focus::Search => Line::from(vec![
+                " enter ".white().on_black(),
+                " esc ".white().on_black(),
+            ]).centered(),
+        };
+
+        frame.render_widget(footer_text, footer);
     }
 }
 
@@ -141,16 +206,30 @@ where
     let mut debounce: Option<Instant> = None;
     // highlights which section is relevant for the key strokes
 
-
     loop {
         let timeout = debounce.map_or(DEBOUNCE, |start| DEBOUNCE.saturating_sub(start.elapsed()));
         if crossterm::event::poll(timeout)? {
-            let update = match crossterm::event::read()? {
-                Event::Key(key) if !matches!(key.kind, KeyEventKind::Press) => false,
+            let evt = crossterm::event::read()?;
+            let update = match evt {
+                Event::Key(key) if key.kind != KeyEventKind::Press => false,
                 Event::Key(key) => match (key.code, &focus) {
-                    (KeyCode::Char('c'), _) if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                        return Ok(());
-                    }
+                    (KeyCode::Char('c'), _) if key.modifiers.contains(KeyModifiers::CONTROL) => return Ok(()),
+                    (KeyCode::Enter, Focus::Search) => {
+                                app.search_string = app.input.value().to_string();
+                                focus = Focus::File;
+                                app.next = true;
+                                app.match_idx = 0;
+                                true
+                    },
+                    (KeyCode::Esc, Focus::Search) => {
+                                app.input.reset();
+                                focus = Focus::File;
+                                true
+                    },
+                    (_, Focus::Search) => {
+                        app.input.handle_event(&Event::Key(key));
+                        true
+                    },
                     (KeyCode::Char('q'), _) => return Ok(()),
                     (KeyCode::Char('\n' | ' '), Focus::FileFinder) => app.state.toggle_selected(),
                     (KeyCode::Left, Focus::FileFinder) => app.state.key_left(),
@@ -162,13 +241,18 @@ where
                     (KeyCode::End, Focus::FileFinder) => app.state.select_last(),
                     (KeyCode::PageDown, Focus::FileFinder) => app.state.scroll_down(3),
                     (KeyCode::PageUp, Focus::FileFinder) => app.state.scroll_up(3),
-                    (KeyCode::Tab, _) => {
-                        focus = match focus {
-                            Focus::FileFinder => Focus::File,
-                            Focus::File => Focus::FileFinder,
-                        };
+                    (KeyCode::Tab, Focus::FileFinder) => { focus = Focus::File; true }
+                    (KeyCode::Tab, Focus::File) => { focus = Focus::FileFinder; true }
+                    (KeyCode::Char('s'), Focus::File) =>{ focus = Focus::Search; true }
+                    (KeyCode::Char('c'), Focus::File) => {
+                        app.input.reset();
+                        app.search_string = String::from("");
+                        app.next = false;
+                        app.match_idx = 0;
                         true
-                    },
+                    }
+                    (KeyCode::Char('n'), Focus::File) => { app.match_idx += 1; app.next = true; true }
+                    (KeyCode::Char('N'), Focus::File) => { app.match_idx = app.match_idx.saturating_sub(1); app.next = true; true }
                     _ => false,
                 },
                 Event::Mouse(mouse) => match (mouse.kind, &focus) {
@@ -187,7 +271,7 @@ where
                         app.state.click_at(Position::new(mouse.column, mouse.row))
                     }
                     _ => false,
-                },
+                }
                 Event::Resize(_, _) => true,
                 _ => false,
             };
