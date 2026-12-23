@@ -64,19 +64,19 @@ fn apply_sgr(style: &mut Style, params: &[u32]) {
                 *style = Style::default();
             }
             1 => {
-                let _ = style.add_modifier(Modifier::BOLD);
+                *style = style.add_modifier(Modifier::BOLD);
             }
             2 => {
-                let _ = style.remove_modifier(Modifier::BOLD);
+                *style = style.remove_modifier(Modifier::BOLD);
             }
             3 => {
-                let _ = style.add_modifier(Modifier::ITALIC);
+                *style = style.add_modifier(Modifier::ITALIC);
             }
             4 => {
-                let _ = style.add_modifier(Modifier::UNDERLINED);
+                *style = style.add_modifier(Modifier::UNDERLINED);
             }
             5 => {
-                let _ = style.add_modifier(Modifier::SLOW_BLINK);
+                *style = style.add_modifier(Modifier::SLOW_BLINK);
             }
             30..=37 | 90..=97 => {
                 if let Some(c) = color_from_fg(p) {
@@ -141,9 +141,10 @@ pub fn ansi_to_spans(input: &str) -> Vec<Span<'static>> {
 
             i += 1;
         } else {
-            // normal character
-            current.push(bytes[i] as char);
-            i += 1;
+            // normal character and takes everything next for non char values like emojies
+            let char = input[i..].chars().next().unwrap();
+            current.push(char);
+            i += char.len_utf8();
         }
     }
 
