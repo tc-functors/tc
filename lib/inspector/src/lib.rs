@@ -58,6 +58,7 @@ struct App<'a> {
     search_string: String,
     next: bool,
     match_idx: isize,
+    last_selected: Vec<&'a str>,
 }
 
 impl<'a> App<'a> {
@@ -81,6 +82,7 @@ impl<'a> App<'a> {
             search_string: String::from(""),
             next: false,
             match_idx: 0,
+            last_selected: Vec::new(),
         }
     }
 
@@ -142,6 +144,11 @@ impl<'a> App<'a> {
         let name = selected.into_iter().nth(1).unwrap_or(&"").to_string();
         let component = selected.into_iter().nth(2).unwrap_or(&"").to_string();
 
+        if selected != self.last_selected.as_slice() {
+            self.file_scroll = 0;
+            self.last_selected = selected.to_vec();
+        }
+
         let detail = Detail {
             topology: self.topology.clone(),
             entity: entity.clone(),
@@ -154,6 +161,8 @@ impl<'a> App<'a> {
 
         if matches!(focus, Focus::Search) {
             let width = 50u16.min(file_area.width / 2);
+            let scroll = self.input.visual_scroll(width.saturating_sub(3) as usize);
+
             let pop_up = Rect::new(
                 file_area.x + (file_area.width / 2).saturating_sub(width / 2), // centering
                 file_area.y,
@@ -163,7 +172,9 @@ impl<'a> App<'a> {
             frame.render_widget(Clear, pop_up);
 
             frame.render_widget(
-                Paragraph::new(self.input.to_line().white()).block(
+                Paragraph::new(self.input.to_line().white())
+                    .scroll((0, scroll as u16))
+                    .block(
                     Block::default()
                         .title(" search ")
                         .borders(Borders::ALL)
@@ -172,17 +183,17 @@ impl<'a> App<'a> {
                 ),
                 pop_up);
 
-            frame.set_cursor_position((pop_up.x + 1 + self.input.visual_cursor() as u16, pop_up.y + 1));
+            frame.set_cursor_position((pop_up.x + 1 + (self.input.visual_cursor().saturating_sub(scroll)) as u16, pop_up.y + 1));
         }
 
         let footer_text = match focus {
             Focus::FileFinder => Line::from(vec![
-                    " q-uit ".white().on_black(),
-                    " ←/→ ".white().on_black(),
-                    " ↑/↓ ".white().on_black(),
-                    " tab ".white().on_black(),
-                    " scroll ".white().on_black(),
-                    ]).centered(),
+                " q-uit ".white().on_black(),
+                " ←/→ ".white().on_black(),
+                " ↑/↓ ".white().on_black(),
+                " tab ".white().on_black(),
+                " scroll ".white().on_black(),
+                ]).centered(),
             Focus::File => Line::from(vec![
                 " q-uit ".white().on_black(),
                 " s-earch ".white().on_black(),
@@ -239,7 +250,7 @@ where
                         true
                     },
                     (KeyCode::Char('q'), _) => return Ok(()),
-                    (KeyCode::Char('\n' | ' '), Focus::FileFinder) => app.state.toggle_selected(),
+                    (KeyCode::Char('\n' | ' ') | KeyCode::Enter, Focus::FileFinder) => app.state.toggle_selected(),
                     (KeyCode::Left, Focus::FileFinder) => app.state.key_left(),
                     (KeyCode::Right, Focus::FileFinder) => app.state.key_right(),
                     (KeyCode::Down, Focus::FileFinder) => app.state.key_down(),
@@ -251,7 +262,6 @@ where
                     (KeyCode::PageUp, Focus::FileFinder) => app.state.scroll_up(3),
                     (KeyCode::Tab, Focus::FileFinder) => {
                         focus = Focus::File;
-                        app.file_scroll = 0;
                         app.clear_search();
                         true
                     }
