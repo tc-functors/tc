@@ -146,6 +146,8 @@ impl<'a> App<'a> {
 
         if selected != self.last_selected.as_slice() {
             self.file_scroll = 0;
+            self.match_idx = 0;
+            self.next = true;
             self.last_selected = selected.to_vec();
         }
 
@@ -300,7 +302,7 @@ where
                         app.file_scroll = initial.saturating_sub(1);
                         initial != app.file_scroll
                     },
-                    (MouseEventKind::Down(_button), Focus::FileFinder) => {
+                    (MouseEventKind::Down(_button), Focus::FileFinder | Focus::File) => {
                         app.state.click_at(Position::new(mouse.column, mouse.row))
                     }
                     _ => false,
