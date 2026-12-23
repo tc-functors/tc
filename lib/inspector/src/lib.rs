@@ -57,7 +57,7 @@ struct App<'a> {
     input: Input,
     search_string: String,
     next: bool,
-    match_idx: usize,
+    match_idx: isize,
 }
 
 impl<'a> App<'a> {
@@ -189,6 +189,7 @@ impl<'a> App<'a> {
                 " n/N ".white().on_black(),
                 " c-lear ".white().on_black(),
                 " tab ".white().on_black(),
+                " ↑/↓ ".white().on_black(),
                 " scroll ".white().on_black(),
                 ]).centered(),
             Focus::Search => Line::from(vec![
@@ -265,7 +266,16 @@ where
                         true
                     }
                     (KeyCode::Char('n'), Focus::File) => { app.match_idx += 1; app.next = true; true }
-                    (KeyCode::Char('N'), Focus::File) => { app.match_idx = app.match_idx.saturating_sub(1); app.next = true; true }
+                    (KeyCode::Char('N'), Focus::File) => { app.match_idx -= 1; app.next = true; true }
+                    (KeyCode::Down, Focus::File) => {
+                        app.file_scroll = app.file_scroll.saturating_add(1);
+                        true
+                    }
+                    (KeyCode::Up, Focus::File) => {
+                        let initial = app.file_scroll;
+                        app.file_scroll = initial.saturating_sub(1);
+                        initial != app.file_scroll
+                    }
                     _ => false,
                 },
                 Event::Mouse(mouse) => match (mouse.kind, &focus) {

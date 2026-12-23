@@ -19,7 +19,7 @@ use serde_derive::{
 };
 use std::collections::HashMap;
 
-pub fn render_paragraph(json: String, frame: &mut Frame, area: Rect, focus: &Focus, name: &str, scroll: &mut u16, search_string: &str, next: &mut bool, idx: &usize) {
+pub fn render_paragraph(json: String, frame: &mut Frame, area: Rect, focus: &Focus, name: &str, scroll: &mut u16, search_string: &str, next: &mut bool, idx: &isize) {
     let border_color = match focus {
         Focus::File => Color::White,
         _ => Color::DarkGray,
@@ -42,12 +42,13 @@ pub fn render_paragraph(json: String, frame: &mut Frame, area: Rect, focus: &Foc
             .collect()
      };
 
-     let current: Option<usize> = if matching.is_empty() {
+    let point: Option<usize> = if matching.is_empty() {
         None
-     } else {
-        // may be better with rem_euclid() over %
-        Some(matching[*idx % matching.len()])
-     };
+    } else {
+        // better than %, allows wrap around
+        Some(idx.rem_euclid(matching.len() as isize) as usize)
+    };
+    let current: Option<usize> = point.map(|p| matching[p]);
 
     let height = area.height.saturating_sub(2) as usize;
     if *next {
@@ -58,15 +59,16 @@ pub fn render_paragraph(json: String, frame: &mut Frame, area: Rect, focus: &Foc
     }
     *scroll = (*scroll).min(lines.len().saturating_sub(height) as u16);
 
-    let title = if matching.is_empty() { format!(" {name} ") } else {
-        format!(" {name} match: {}/{} ", idx % matching.len() + 1, matching.len())
+    let title = match point {
+        Some(p) => format!(" {name} match: {}/{} ", p + 1, matching.len()),
+        None => format!(" {name} "),
     };
 
     // shadowing for search highlights
     let lines: Vec<Line> = lines.into_iter().enumerate().map(|(i, mut l)| {
         if query.is_empty() { return l; }
         let marker = if Some(i) == current {
-            Span::styled("→ ", Style::new().fg(Color::Yellow).bold())
+            Span::styled("> ", Style::new().fg(Color::Yellow).bold())
         } else if matching.contains(&i) {
             Span::styled("* ", Style::new().fg(Color::Yellow).bold())
         } else {
@@ -107,7 +109,7 @@ pub struct Detail {
 }
 
 impl Detail {
-    pub fn render(&self, frame: &mut Frame, area: Rect, focus: &Focus, file_scroll: &mut u16, search_string: &str, next: &mut bool, idx: &usize) {
+    pub fn render(&self, frame: &mut Frame, area: Rect, focus: &Focus, file_scroll: &mut u16, search_string: &str, next: &mut bool, idx: &isize) {
         if !self.name.is_empty() {
             match self.entity.as_ref() {
                 "routes" => {
